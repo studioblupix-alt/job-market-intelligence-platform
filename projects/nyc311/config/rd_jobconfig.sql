@@ -1,0 +1,2 @@
+-- PASTE HERE: INSERT row(s) into jobconfig.dimcsvjobconfg for NYC 311 (RD load)
+-- Use a placeholder like <your-email> for sendemailto before committing.

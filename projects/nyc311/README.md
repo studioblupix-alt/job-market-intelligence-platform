@@ -8,7 +8,8 @@ End-to-end pipeline on public NYC 311 data: S3 → Databricks (landing → raw �
 
 | Folder | Contents |
 |---|---|
-| `ingestion/` | Notebooks that load raw files from S3 into the landing and raw layers |
-| `transformation/` | PD layer SQL (`nyc311_requests_pd.sql`): cleaning, typing, dedupe, derived KPI columns |
+| `ingestion/aws_lambda/` | Lambda functions: pull the NYC 311 API into S3 weekly, then copy each new file into a Databricks Volume |
+| `config/` | Config rows for the [framework](../../framework/): RD load and PD loads |
+| `transformation/` | PD scripts: `nyc_311_request` (cleaning, typing, dedupe, derived columns) and `nyc_311_kpi` (KPI logic) |
 | `dashboard/` | Databricks dashboard export (`.lvdash.json`) and screenshots |
 | `docs/` | Requirements: column mapping, business rules, data quality checks, KPI definitions |

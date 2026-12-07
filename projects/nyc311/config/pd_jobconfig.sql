@@ -1,0 +1,4 @@
+-- PASTE HERE: INSERT rows into jobconfig.dimprcsddatajobconfg for NYC 311 (PD load)
+--   row 1: nyc_311_request
+--   row 2: nyc_311_kpi (dependson the request job group)
+-- Use a placeholder like <your-email> for sendemailto before committing.
