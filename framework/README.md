@@ -8,7 +8,7 @@ Adding a new table means adding a config row, not writing new code.
 | `rd/process_handler_csv_load.py` | RD handler: loads new CSV files from a Volume into a landing Delta table, skips files already loaded, archives them, refreshes the RD business view |
 | `pd/process_handler_pd_load.py` | PD handler: checks dependencies, runs the table's SQL or PySpark script, loads the result (overwrite, append or merge), refreshes the PD business view |
 | `cli/databricks_job_runner_cli.py` | Creates or updates one Databricks job per job group from the config table |
-| `ddl/jobconfig_tables.sql` | Config and log tables used by the handlers |
+| `setup/01_environment_setup.py` | Creates the catalog, schemas, volumes and the config and log tables (run once) |
 
 ## Config and log tables
 
