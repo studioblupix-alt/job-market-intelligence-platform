@@ -1,7 +1,7 @@
 # PD script: nyc311_requests
 # Grain: ONE row per 311 service request (unique_key), latest version.
 # Purpose: clean, typed, dashboard-ready layer (volume, SLA, backlog, repeat complaints, hotspots, DQ).
-# Source: rd_azure.nyc_311  (business view on lz_raw.nyc_311, every column is text)
+# Source: rd_raw.nyc_311  (business view on lz_raw.nyc_311, every column is text)
 # Rules and assumptions are documented in nyc311_pd_requirements.xlsx (sheets: Business Rules, DQ Checks).
 # Bad records are FLAGGED (dq_* columns), never deleted.
 # The script ends with ONE DataFrame, exposed to the PD handler as result_df.
@@ -11,7 +11,7 @@ from pyspark.sql import functions as F
 
 spark = SparkSession.builder.getOrCreate()
 
-SOURCE = "rd_azure.nyc_311"
+SOURCE = "rd_raw.nyc_311"
 
 # ---- small helpers: every RD column is text, so we convert / clean explicitly -------------
 def _clean(c):       # BR-17: blank, 'N/A' and 'Unspecified...' mean "not provided" -> NULL, else trimmed text

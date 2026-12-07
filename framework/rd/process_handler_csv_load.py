@@ -8,7 +8,7 @@
 # MAGIC CSV file  ->  <ctlgname>.<stgndbname>.<stgntblname>   real Delta table (all loads, audit columns)
 # MAGIC                 e.g. dev.lz_raw.sales_data
 # MAGIC           ->  <ctlgname>.<dbname>.<tblname>           business view on top of the table
-# MAGIC                 e.g. dev.rd_azure.sales_data
+# MAGIC                 e.g. dev.rd_raw.sales_data
 # MAGIC ```
 # MAGIC
 # MAGIC Parameters (passed by the job): **env**, **jobgrp**, **tblname** (empty = all rows in the job group).

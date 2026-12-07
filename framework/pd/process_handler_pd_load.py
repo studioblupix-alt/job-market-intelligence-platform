@@ -13,7 +13,7 @@
 # MAGIC For each active row in `<env>.jobconfig.dimprcsddatajobconfg`:
 # MAGIC 1. **Dependency check** (`dpndnttblrfrshcheck = 'Y'`): every table of the job group(s) in `dependson`
 # MAGIC    must have run successfully today, according to `jobrunlog`.
-# MAGIC 2. **Run the script** at `scriptpath` in the env catalog, so scripts use two-part names like `rd_azure.sales_data`.
+# MAGIC 2. **Run the script** at `scriptpath` in the env catalog, so scripts use two-part names like `rd_raw.sales_data`.
 # MAGIC    Placeholders like `${env}` and any `sparkparms` (format `key=value;key2=value2`) are replaced first.
 # MAGIC 3. Write the result to the **working table** `<prcssngdbname>.<stgntblname>`.
 # MAGIC 4. Load it into the **real table** `<stgndbname>.<stgntblname>` using `loadtype`
