@@ -264,6 +264,11 @@ def main():
     p.add_argument("--out", default="site", help="Output folder (default: site)")
     args = p.parse_args()
 
+    missing = [v for v in ("DATABRICKS_HOST", "DATABRICKS_TOKEN", "DATABRICKS_WAREHOUSE_ID")
+               if not os.environ.get(v)]
+    if missing:
+        raise SystemExit(f"Missing environment variables: {missing}")
+
     data = {}
     for name, sql in load_queries().items():
         data[name] = run_sql(sql)

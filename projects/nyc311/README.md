@@ -14,7 +14,7 @@ flowchart LR
     L1 -->|CSV| S3[(S3 bucket)]
     S3 -->|S3 event| L2[Lambda: nyc311_s3_to_databricks]
     L2 -->|Files API| VOL[(Unity Catalog Volume: inbound)]
-    VOL -->|RD handler| RD[lz_raw.nyc_311<br/>view rd_azure.nyc_311]
+    VOL -->|RD handler| RD[lz_raw.nyc_311<br/>view rd_raw.nyc_311]
     RD -->|PD handler + nyc_311_request.py| PD[pd_reporting.nyc_311<br/>one row per request]
     PD -->|PD handler + nyc_311_kpi.py| KPI[pd_reporting.nyc_311_kpi<br/>daily aggregates]
     PD --> DASH[AI/BI dashboard]

@@ -24,7 +24,7 @@ ENVS = ["dev"]   # add "qa" or "prd" here to create more environments
 SCHEMAS = {
     "jobconfig":    "Framework config and log tables",
     "lz_raw":       "Landing: inbound and archive file volumes, plus RD staging tables",
-    "rd_azure":     "Raw layer: data as received, append-only, with audit columns",
+    "rd_raw":     "Raw layer: data as received, append-only, with audit columns",
     "pd_stage":     "PD working area: staging tables for transformations",
     "pd_analytics": "Processed tables: typed, deduplicated, business rules applied",
     "pd_reporting": "Views for BI and reports, on top of pd_analytics",

@@ -1,4 +1,4 @@
--- NYC 311 RD config: loads weekly CSVs from the inbound Volume into lz_raw.nyc_311 (view: rd_azure.nyc_311)
+-- NYC 311 RD config: loads weekly CSVs from the inbound Volume into lz_raw.nyc_311 (view: rd_raw.nyc_311)
 -- Rerunnable: deletes the existing row first, then inserts it again.
 
 DELETE FROM dev.jobconfig.dimcsvjobconfg
@@ -12,7 +12,7 @@ INSERT INTO dev.jobconfig.dimcsvjobconfg (
   sendemailto, dependson, runif, nbookpath, tskmaxretries, tsktimeoutseconds, emailntfctnlvl,
   tskactvflg, dwhcdate, dwhudate
 ) VALUES (
-  'nyc_311_ingestion', 'dev', 'lz_raw', 'nyc_311', NULL, 'rd_azure', 'nyc_311', 'append',
+  'nyc_311_ingestion', 'dev', 'lz_raw', 'nyc_311', NULL, 'rd_raw', 'nyc_311', 'append',
   ',', '"', NULL, NULL, NULL,
   '/Volumes/workspace/nyc311/inbound', 'nyc_311_requests_*.csv', '/Volumes/workspace/nyc311/archive',
   'Y', 'Y', 'N', 'N', 'Y', NULL,
