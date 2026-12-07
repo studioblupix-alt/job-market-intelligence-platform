@@ -236,8 +236,9 @@ new Chart(document.getElementById("backlog"), { type: "bar",
   options: { ...hbar, scales: { x: { stacked: true }, y: { stacked: true } } } });
 
 const map = L.map("map").setView([40.71, -73.95], 10);
-L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-  { attribution: "&copy; OpenStreetMap &copy; CARTO", maxZoom: 18 }).addTo(map);
+// Esri dark gray canvas: free basemap that needs no API key
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+  { attribution: "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ", maxZoom: 16 }).addTo(map);
 const peak = Math.max(1, ...D.hotspots.map(p => p[2]));
 D.hotspots.forEach(([lat, lon, n]) => L.circleMarker([lat, lon],
   { radius: 2 + 10 * Math.sqrt(n / peak), color: BLUE, weight: 0, fillOpacity: 0.55 })
