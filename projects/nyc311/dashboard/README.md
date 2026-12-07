@@ -1,4 +1,4 @@
 # Dashboard
 
-- `nyc311_dashboard.lvdash.json`: the Databricks AI/BI dashboard (move the dashboard into this folder from the Git folder in Databricks)
+- `nyc_311_kpi.lvdash.json`: the Databricks AI/BI dashboard definition (queries, charts, layout)
 - `screenshots/`: PNG screenshots used in the project README
