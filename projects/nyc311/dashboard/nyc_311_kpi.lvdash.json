@@ -1,0 +1,575 @@
+{
+  "datasets": [
+    {
+      "name": "e24131a5",
+      "displayName": "daily voulme",
+      "queryLines": [
+        "SELECT created_dt,\r\n",
+        "       SUM(total_requests) AS requests,\r\n",
+        "       ROUND(AVG(SUM(total_requests)) OVER (ORDER BY created_dt ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 0) AS avg_7d\r\n",
+        "FROM dev.pd_reporting.nyc_311_kpi\r\n",
+        "WHERE created_dt >= DATE'2026-11-19'\r\n",
+        "  AND created_dt < (SELECT MAX(created_dt) FROM dev.pd_reporting.nyc_311_kpi)\r\n",
+        "GROUP BY created_dt\r\n",
+        "ORDER BY created_dt;"
+      ]
+    },
+    {
+      "name": "9a028398",
+      "displayName": "complaint groups with share of total",
+      "queryLines": [
+        "SELECT complaint_group,\r\n",
+        "       SUM(total_requests) AS requests,\r\n",
+        "       ROUND(100.0 * SUM(total_requests) / SUM(SUM(total_requests)) OVER (), 1) AS share_pct\r\n",
+        "FROM dev.pd_reporting.nyc_311_kpi\r\n",
+        "WHERE created_dt >= DATE'2026-11-19'\r\n",
+        "GROUP BY complaint_group\r\n",
+        "ORDER BY requests DESC;"
+      ]
+    },
+    {
+      "name": "e98f4b56",
+      "displayName": "SLA compliance by agency",
+      "queryLines": [
+        "SELECT agency,\r\n",
+        "       SUM(closed_on_time) AS on_time,\r\n",
+        "       SUM(closed_late)    AS late,\r\n",
+        "       ROUND(100.0 * SUM(closed_on_time) / NULLIF(SUM(closed_on_time) + SUM(closed_late), 0), 1) AS sla_compliance_pct\r\n",
+        "FROM dev.pd_reporting.nyc_311_kpi\r\n",
+        "WHERE created_dt >= DATE'2026-11-19'\r\n",
+        "GROUP BY agency\r\n",
+        "HAVING SUM(closed_on_time) + SUM(closed_late) >= 50\r\n",
+        "ORDER BY sla_compliance_pct;"
+      ]
+    },
+    {
+      "name": "3c147044",
+      "displayName": "resolution time by agency",
+      "queryLines": [
+        "SELECT agency,\r\n",
+        "       COUNT(*) AS closed_requests,\r\n",
+        "       ROUND(percentile_approx(resolution_hours, 0.5), 1) AS median_hours,\r\n",
+        "       ROUND(percentile_approx(resolution_hours, 0.9), 1) AS p90_hours\r\n",
+        "FROM dev.pd_reporting.nyc_311\r\n",
+        "WHERE created_dt >= DATE'2026-11-19'\r\n",
+        "  AND resolution_hours IS NOT NULL\r\n",
+        "GROUP BY agency\r\n",
+        "HAVING COUNT(*) >= 50\r\n",
+        "ORDER BY median_hours DESC;"
+      ]
+    },
+    {
+      "name": "4b73de53",
+      "displayName": "open backlog by age",
+      "queryLines": [
+        "SELECT CASE WHEN open_age_days < 7 THEN '0-7 days'\r\n",
+        "            -- add the next three buckets: 7-30, 30-90, 90+\r\n",
+        "       END AS age_bucket,\r\n",
+        "       COUNT(*) AS open_requests,\r\n",
+        "       SUM(CASE WHEN due_status = 'OPEN_OVERDUE' THEN 1 ELSE 0 END) AS overdue\r\n",
+        "FROM dev.pd_reporting.nyc_311\r\n",
+        "WHERE is_closed = 'N'\r\n",
+        "GROUP BY 1;"
+      ]
+    },
+    {
+      "name": "a9e70b9f",
+      "displayName": "weekday by hour heatmap",
+      "queryLines": [
+        "SELECT concat(CAST(dayofweek(created_dt) AS STRING), ' ', date_format(created_dt, 'EEE')) AS weekday,\r\n",
+        "       created_hour,\r\n",
+        "       COUNT(*) AS requests\r\n",
+        "FROM dev.pd_reporting.nyc_311\r\n",
+        "WHERE created_dt >= DATE'2026-11-19'\r\n",
+        "GROUP BY 1, 2\r\n",
+        "ORDER BY 1, 2;"
+      ]
+    },
+    {
+      "name": "4e335ee7",
+      "displayName": "hotspot map",
+      "queryLines": [
+        "SELECT geo_lat_3 AS latitude, geo_lon_3 AS longitude, COUNT(*) AS requests\r\n",
+        "FROM dev.pd_reporting.nyc_311\r\n",
+        "WHERE geo_lat_3 IS NOT NULL\r\n",
+        "  AND created_dt >= DATE'2026-11-19'\r\n",
+        "GROUP BY 1, 2\r\n",
+        "HAVING COUNT(*) >= 20;"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "6aea6b3a",
+      "displayName": "nyc_311_kpi",
+      "layout": [
+        {
+          "widget": {
+            "name": "d525716f",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "e24131a5",
+                  "fields": [
+                    {
+                      "name": "daily(created_dt)",
+                      "expression": "DATE_TRUNC(\"DAY\", `created_dt`)"
+                    },
+                    {
+                      "name": "sum(requests)",
+                      "expression": "SUM(`requests`)"
+                    },
+                    {
+                      "name": "sum(avg_7d)",
+                      "expression": "SUM(`avg_7d`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(created_dt)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(requests)"
+                    },
+                    {
+                      "fieldName": "sum(avg_7d)"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "3bfb24a6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "9a028398",
+                  "fields": [
+                    {
+                      "name": "complaint_group",
+                      "expression": "`complaint_group`"
+                    },
+                    {
+                      "name": "sum(requests)",
+                      "expression": "SUM(`requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": false,
+                "showDescription": false
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "complaint_group",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "natural-order-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(requests)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 0,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "933251af",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3c147044",
+                  "fields": [
+                    {
+                      "name": "agency",
+                      "expression": "`agency`"
+                    },
+                    {
+                      "name": "sum(median_hours)",
+                      "expression": "SUM(`median_hours`)"
+                    },
+                    {
+                      "name": "sum(p90_hours)",
+                      "expression": "SUM(`p90_hours`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "agency",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(median_hours)"
+                    },
+                    {
+                      "fieldName": "sum(p90_hours)"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 5,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "e9fdbf15",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "e98f4b56",
+                  "fields": [
+                    {
+                      "name": "agency",
+                      "expression": "`agency`"
+                    },
+                    {
+                      "name": "sum(sla_compliance_pct)",
+                      "expression": "SUM(`sla_compliance_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "agency",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "DSNY"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(sla_compliance_pct)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "936c9867",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "4b73de53",
+                  "fields": [
+                    {
+                      "name": "age_bucket",
+                      "expression": "`age_bucket`"
+                    },
+                    {
+                      "name": "sum(open_requests)",
+                      "expression": "SUM(`open_requests`)"
+                    },
+                    {
+                      "name": "sum(overdue)",
+                      "expression": "SUM(`overdue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "age_bucket",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(open_requests)"
+                    },
+                    {
+                      "fieldName": "sum(overdue)"
+                    }
+                  ]
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "5c853ebd",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "a9e70b9f",
+                  "fields": [
+                    {
+                      "name": "sum(requests)",
+                      "expression": "SUM(`requests`)"
+                    },
+                    {
+                      "name": "created_hour",
+                      "expression": "`created_hour`"
+                    },
+                    {
+                      "name": "weekday",
+                      "expression": "`weekday`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "created_hour",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "weekday",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "color": {
+                  "fieldName": "sum(requests)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 10,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "c7b25fad",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "4e335ee7",
+                  "fields": [
+                    {
+                      "name": "latitude",
+                      "expression": "`latitude`"
+                    },
+                    {
+                      "name": "longitude",
+                      "expression": "`longitude`"
+                    },
+                    {
+                      "name": "requests",
+                      "expression": "`requests`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": false,
+                "showDescription": false
+              },
+              "version": 2,
+              "widgetType": "symbol-map",
+              "encodings": {
+                "coordinates": {
+                  "latitude": {
+                    "fieldName": "latitude"
+                  },
+                  "longitude": {
+                    "fieldName": "longitude"
+                  }
+                },
+                "size": {
+                  "fieldName": "requests",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 5,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FAFAFB",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#077A9D",
+        "#FFAB00",
+        "#00A972",
+        "#FF3621",
+        "#8BCAE7",
+        "#AB4057",
+        "#99DDB4",
+        "#FCA4A1",
+        "#919191",
+        "#BF7080"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "textBoxVerticalAlign": "VERTICAL_ALIGN_TOP"
+    },
+    "applyModeEnabled": false
+  }
+}
