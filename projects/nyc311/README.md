@@ -2,6 +2,8 @@
 
 A weekly, fully automated pipeline on public NYC 311 data: an AWS Lambda pulls changed requests from the NYC Open Data API, an event moves each file into Databricks, a config-driven framework loads the raw (RD) and processed (PD) layers, and a Databricks AI/BI dashboard shows volume, SLA, resolution time, backlog and hotspots.
 
+**Live report:** https://studioblupix-alt.github.io/job-market-intelligence-platform/nyc311/ (rebuilt every Monday by GitHub Actions)
+
 ![Dashboard overview](dashboard/screenshots/01_overview.png)
 
 ## Architecture
@@ -17,6 +19,7 @@ flowchart LR
     PD -->|PD handler + nyc_311_kpi.py| KPI[pd_reporting.nyc_311_kpi<br/>daily aggregates]
     PD --> DASH[AI/BI dashboard]
     KPI --> DASH
+    KPI -->|GitHub Actions, SQL API| WEB[Public report page<br/>GitHub Pages]
 ```
 
 ## How it works
@@ -70,6 +73,7 @@ Rolling last 28 complete days, refreshed every Monday. Definition: [`dashboard/n
 | `config/` | RD and PD config rows for the framework (rerunnable DELETE + INSERT) |
 | `transformation/` | PD scripts |
 | `dashboard/` | Dashboard definition and screenshots |
+| `report/` | `build_report.py`: builds the public HTML report from the same SQL as the dashboard (run weekly by `.github/workflows/nyc311-report.yml`) |
 | `docs/` | Requirements: column mapping, business rules, DQ checks, KPIs |
 
 ## Run it yourself
