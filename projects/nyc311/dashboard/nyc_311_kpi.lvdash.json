@@ -128,8 +128,6 @@
     {
       "name": "6aea6b3a",
       "displayName": "NYC 311 overview",
-      "pageType": "PAGE_TYPE_CANVAS",
-      "layoutVersion": "GRID_V1",
       "layout": [
         {
           "widget": {
@@ -137,7 +135,7 @@
             "multilineTextboxSpec": {
               "lines": [
                 "## NYC 311 Service Requests\n",
-                "Rolling **last 28 complete days** of NYC 311 data (the latest, partial day is excluded). Source: NYC Open Data API \u2192 AWS Lambda \u2192 S3 \u2192 Databricks (RD \u2192 PD). Refreshed every Monday.\n"
+                "Rolling **last 28 complete days** of NYC 311 data (the latest, partial day is excluded). Source: NYC Open Data API → AWS Lambda → S3 → Databricks (RD → PD). Refreshed every Monday.\n"
               ]
             }
           },
@@ -802,7 +800,9 @@
             "height": 8
           }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {
