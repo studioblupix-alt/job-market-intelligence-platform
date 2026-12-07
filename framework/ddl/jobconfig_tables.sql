@@ -1,5 +1,0 @@
--- PASTE HERE: CREATE TABLE statements for the framework tables
---   jobconfig.dimcsvjobconfg        (RD config)
---   jobconfig.dimprcsddatajobconfg  (PD config)
---   jobconfig.jobrunlog             (one row per task run)
---   jobconfig.fileprocessinglog     (one row per loaded file)
