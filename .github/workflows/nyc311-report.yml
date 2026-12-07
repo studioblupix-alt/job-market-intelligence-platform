@@ -2,9 +2,9 @@ name: NYC 311 weekly report
 
 on:
   schedule:
-    # Every Monday, after the Databricks jobs have finished.
-    # Cron is in UTC: 12:00 UTC = 17:30 IST. Adjust to your job time.
-    - cron: "0 12 * * 1"
+    # Every Monday 09:00 IST. The Databricks jobs finish around 07:00 IST, so this leaves a 2-hour buffer.
+    # Cron is always in UTC: 03:30 UTC = 09:00 IST (UTC+05:30).
+    - cron: "30 3 * * 1"
   workflow_dispatch:        # "Run workflow" button for manual runs
 
 permissions:
