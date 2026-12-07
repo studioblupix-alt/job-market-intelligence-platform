@@ -1,116 +1,337 @@
 {
   "datasets": [
     {
-      "name": "e24131a5",
-      "displayName": "daily voulme",
+      "name": "summary",
+      "displayName": "KPI summary (last 28 days)",
       "queryLines": [
-        "SELECT created_dt,\r\n",
-        "       SUM(total_requests) AS requests,\r\n",
-        "       ROUND(AVG(SUM(total_requests)) OVER (ORDER BY created_dt ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 0) AS avg_7d\r\n",
-        "FROM dev.pd_reporting.nyc_311_kpi\r\n",
-        "WHERE created_dt >= DATE'2026-11-19'\r\n",
-        "  AND created_dt < (SELECT MAX(created_dt) FROM dev.pd_reporting.nyc_311_kpi)\r\n",
-        "GROUP BY created_dt\r\n",
-        "ORDER BY created_dt;"
+        "WITH bounds AS (SELECT MAX(created_dt) AS max_dt FROM dev.pd_reporting.nyc_311_kpi),\n",
+        "kpi AS (\n",
+        "  SELECT SUM(k.total_requests) AS total_requests,\n",
+        "         ROUND(100.0 * SUM(k.closed_on_time) / NULLIF(SUM(k.closed_on_time) + SUM(k.closed_late), 0), 1) AS sla_compliance_pct\n",
+        "  FROM dev.pd_reporting.nyc_311_kpi k CROSS JOIN bounds b\n",
+        "  WHERE k.created_dt >= date_sub(b.max_dt, 28) AND created_dt < b.max_dt\n",
+        "),\n",
+        "speed AS (\n",
+        "  SELECT ROUND(percentile_approx(d.resolution_hours, 0.5), 1) AS median_resolution_hours\n",
+        "  FROM dev.pd_reporting.nyc_311 d CROSS JOIN bounds b\n",
+        "  WHERE d.created_dt >= date_sub(b.max_dt, 28) AND created_dt < b.max_dt AND d.resolution_hours IS NOT NULL\n",
+        "),\n",
+        "backlog AS (\n",
+        "  SELECT COUNT_IF(due_status = 'OPEN_OVERDUE') AS open_overdue\n",
+        "  FROM dev.pd_reporting.nyc_311\n",
+        "  WHERE is_closed = 'N'\n",
+        ")\n",
+        "SELECT kpi.total_requests, kpi.sla_compliance_pct, backlog.open_overdue, speed.median_resolution_hours\n",
+        "FROM kpi CROSS JOIN speed CROSS JOIN backlog"
       ]
     },
     {
-      "name": "9a028398",
-      "displayName": "complaint groups with share of total",
+      "name": "daily",
+      "displayName": "Daily volume with 7-day average",
       "queryLines": [
-        "SELECT complaint_group,\r\n",
-        "       SUM(total_requests) AS requests,\r\n",
-        "       ROUND(100.0 * SUM(total_requests) / SUM(SUM(total_requests)) OVER (), 1) AS share_pct\r\n",
-        "FROM dev.pd_reporting.nyc_311_kpi\r\n",
-        "WHERE created_dt >= DATE'2026-11-19'\r\n",
-        "GROUP BY complaint_group\r\n",
-        "ORDER BY requests DESC;"
+        "WITH bounds AS (SELECT MAX(created_dt) AS max_dt FROM dev.pd_reporting.nyc_311_kpi)\n",
+        "SELECT k.created_dt,\n",
+        "       SUM(k.total_requests) AS requests,\n",
+        "       ROUND(AVG(SUM(k.total_requests)) OVER (ORDER BY k.created_dt ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 0) AS avg_7d\n",
+        "FROM dev.pd_reporting.nyc_311_kpi k CROSS JOIN bounds b\n",
+        "WHERE k.created_dt >= date_sub(b.max_dt, 28) AND created_dt < b.max_dt\n",
+        "GROUP BY k.created_dt\n",
+        "ORDER BY k.created_dt"
       ]
     },
     {
-      "name": "e98f4b56",
+      "name": "groups",
+      "displayName": "Requests by complaint group",
+      "queryLines": [
+        "WITH bounds AS (SELECT MAX(created_dt) AS max_dt FROM dev.pd_reporting.nyc_311_kpi)\n",
+        "SELECT k.complaint_group,\n",
+        "       SUM(k.total_requests) AS requests,\n",
+        "       ROUND(100.0 * SUM(k.total_requests) / SUM(SUM(k.total_requests)) OVER (), 1) AS share_pct\n",
+        "FROM dev.pd_reporting.nyc_311_kpi k CROSS JOIN bounds b\n",
+        "WHERE k.created_dt >= date_sub(b.max_dt, 28) AND created_dt < b.max_dt\n",
+        "GROUP BY k.complaint_group"
+      ]
+    },
+    {
+      "name": "sla",
       "displayName": "SLA compliance by agency",
       "queryLines": [
-        "SELECT agency,\r\n",
-        "       SUM(closed_on_time) AS on_time,\r\n",
-        "       SUM(closed_late)    AS late,\r\n",
-        "       ROUND(100.0 * SUM(closed_on_time) / NULLIF(SUM(closed_on_time) + SUM(closed_late), 0), 1) AS sla_compliance_pct\r\n",
-        "FROM dev.pd_reporting.nyc_311_kpi\r\n",
-        "WHERE created_dt >= DATE'2026-11-19'\r\n",
-        "GROUP BY agency\r\n",
-        "HAVING SUM(closed_on_time) + SUM(closed_late) >= 50\r\n",
-        "ORDER BY sla_compliance_pct;"
+        "WITH bounds AS (SELECT MAX(created_dt) AS max_dt FROM dev.pd_reporting.nyc_311_kpi)\n",
+        "SELECT k.agency,\n",
+        "       SUM(k.closed_on_time) AS on_time,\n",
+        "       SUM(k.closed_late)    AS late,\n",
+        "       ROUND(100.0 * SUM(k.closed_on_time) / NULLIF(SUM(k.closed_on_time) + SUM(k.closed_late), 0), 1) AS sla_compliance_pct\n",
+        "FROM dev.pd_reporting.nyc_311_kpi k CROSS JOIN bounds b\n",
+        "WHERE k.created_dt >= date_sub(b.max_dt, 28) AND created_dt < b.max_dt\n",
+        "GROUP BY k.agency\n",
+        "HAVING SUM(k.closed_on_time) + SUM(k.closed_late) >= 50"
       ]
     },
     {
-      "name": "3c147044",
-      "displayName": "resolution time by agency",
+      "name": "resolution",
+      "displayName": "Resolution time by agency (P50 / P90)",
       "queryLines": [
-        "SELECT agency,\r\n",
-        "       COUNT(*) AS closed_requests,\r\n",
-        "       ROUND(percentile_approx(resolution_hours, 0.5), 1) AS median_hours,\r\n",
-        "       ROUND(percentile_approx(resolution_hours, 0.9), 1) AS p90_hours\r\n",
-        "FROM dev.pd_reporting.nyc_311\r\n",
-        "WHERE created_dt >= DATE'2026-11-19'\r\n",
-        "  AND resolution_hours IS NOT NULL\r\n",
-        "GROUP BY agency\r\n",
-        "HAVING COUNT(*) >= 50\r\n",
-        "ORDER BY median_hours DESC;"
+        "WITH bounds AS (SELECT MAX(created_dt) AS max_dt FROM dev.pd_reporting.nyc_311_kpi)\n",
+        "SELECT d.agency,\n",
+        "       COUNT(*) AS closed_requests,\n",
+        "       ROUND(percentile_approx(d.resolution_hours, 0.5), 1) AS median_hours,\n",
+        "       ROUND(percentile_approx(d.resolution_hours, 0.9), 1) AS p90_hours\n",
+        "FROM dev.pd_reporting.nyc_311 d CROSS JOIN bounds b\n",
+        "WHERE d.created_dt >= date_sub(b.max_dt, 28) AND created_dt < b.max_dt AND d.resolution_hours IS NOT NULL\n",
+        "GROUP BY d.agency\n",
+        "HAVING COUNT(*) >= 50"
       ]
     },
     {
-      "name": "4b73de53",
-      "displayName": "open backlog by age",
+      "name": "backlog",
+      "displayName": "Open backlog by age",
       "queryLines": [
-        "SELECT CASE WHEN open_age_days < 7 THEN '0-7 days'\r\n",
-        "            -- add the next three buckets: 7-30, 30-90, 90+\r\n",
-        "       END AS age_bucket,\r\n",
-        "       COUNT(*) AS open_requests,\r\n",
-        "       SUM(CASE WHEN due_status = 'OPEN_OVERDUE' THEN 1 ELSE 0 END) AS overdue\r\n",
-        "FROM dev.pd_reporting.nyc_311\r\n",
-        "WHERE is_closed = 'N'\r\n",
-        "GROUP BY 1;"
+        "SELECT CASE WHEN open_age_days < 7  THEN '0-7 days'\n",
+        "            WHEN open_age_days < 30 THEN '7-30 days'\n",
+        "            WHEN open_age_days < 90 THEN '30-90 days'\n",
+        "            ELSE '90+ days'\n",
+        "       END AS age_bucket,\n",
+        "       COUNT_IF(due_status = 'OPEN_OVERDUE')  AS overdue,\n",
+        "       COUNT_IF(due_status <> 'OPEN_OVERDUE') AS within_sla\n",
+        "FROM dev.pd_reporting.nyc_311\n",
+        "WHERE is_closed = 'N'\n",
+        "GROUP BY 1"
       ]
     },
     {
-      "name": "a9e70b9f",
-      "displayName": "weekday by hour heatmap",
+      "name": "heatmap",
+      "displayName": "Requests by weekday and hour",
       "queryLines": [
-        "SELECT concat(CAST(dayofweek(created_dt) AS STRING), ' ', date_format(created_dt, 'EEE')) AS weekday,\r\n",
-        "       created_hour,\r\n",
-        "       COUNT(*) AS requests\r\n",
-        "FROM dev.pd_reporting.nyc_311\r\n",
-        "WHERE created_dt >= DATE'2026-11-19'\r\n",
-        "GROUP BY 1, 2\r\n",
-        "ORDER BY 1, 2;"
+        "WITH bounds AS (SELECT MAX(created_dt) AS max_dt FROM dev.pd_reporting.nyc_311_kpi)\n",
+        "SELECT concat(CAST(dayofweek(d.created_dt) AS STRING), ' ', date_format(d.created_dt, 'EEE')) AS weekday,\n",
+        "       d.created_hour,\n",
+        "       COUNT(*) AS requests\n",
+        "FROM dev.pd_reporting.nyc_311 d CROSS JOIN bounds b\n",
+        "WHERE d.created_dt >= date_sub(b.max_dt, 28) AND created_dt < b.max_dt\n",
+        "GROUP BY 1, 2"
       ]
     },
     {
-      "name": "4e335ee7",
-      "displayName": "hotspot map",
+      "name": "hotspots",
+      "displayName": "Hotspot map (about 100 m cells)",
       "queryLines": [
-        "SELECT geo_lat_3 AS latitude, geo_lon_3 AS longitude, COUNT(*) AS requests\r\n",
-        "FROM dev.pd_reporting.nyc_311\r\n",
-        "WHERE geo_lat_3 IS NOT NULL\r\n",
-        "  AND created_dt >= DATE'2026-11-19'\r\n",
-        "GROUP BY 1, 2\r\n",
-        "HAVING COUNT(*) >= 20;"
+        "WITH bounds AS (SELECT MAX(created_dt) AS max_dt FROM dev.pd_reporting.nyc_311_kpi)\n",
+        "SELECT d.geo_lat_3 AS latitude, d.geo_lon_3 AS longitude, COUNT(*) AS requests\n",
+        "FROM dev.pd_reporting.nyc_311 d CROSS JOIN bounds b\n",
+        "WHERE d.created_dt >= date_sub(b.max_dt, 28) AND created_dt < b.max_dt AND d.geo_lat_3 IS NOT NULL\n",
+        "GROUP BY 1, 2\n",
+        "HAVING COUNT(*) >= 20"
       ]
     }
   ],
   "pages": [
     {
       "name": "6aea6b3a",
-      "displayName": "nyc_311_kpi",
+      "displayName": "NYC 311 overview",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
       "layout": [
         {
           "widget": {
-            "name": "d525716f",
+            "name": "header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## NYC 311 Service Requests\n",
+                "Rolling **last 28 complete days** of NYC 311 data (the latest, partial day is excluded). Source: NYC Open Data API \u2192 AWS Lambda \u2192 S3 \u2192 Databricks (RD \u2192 PD). Refreshed every Monday.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_total",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "e24131a5",
+                  "datasetName": "summary",
+                  "fields": [
+                    {
+                      "name": "sum(total_requests)",
+                      "expression": "SUM(`total_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_requests)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Total requests",
+                "showDescription": true,
+                "description": "Requests created in the last 28 days"
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "c_sla",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "summary",
+                  "fields": [
+                    {
+                      "name": "sum(sla_compliance_pct)",
+                      "expression": "SUM(`sla_compliance_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(sla_compliance_pct)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "SLA compliance %",
+                "showDescription": true,
+                "description": "Closed on time / closed with a due date"
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "c_overdue",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "summary",
+                  "fields": [
+                    {
+                      "name": "sum(open_overdue)",
+                      "expression": "SUM(`open_overdue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(open_overdue)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Open and overdue",
+                "showDescription": true,
+                "description": "Open requests past their due date (all time)"
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "c_median",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "summary",
+                  "fields": [
+                    {
+                      "name": "sum(median_resolution_hours)",
+                      "expression": "SUM(`median_resolution_hours`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(median_resolution_hours)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Median resolution (hours)",
+                "showDescription": true,
+                "description": "Half of closed requests were resolved faster than this"
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_daily",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "daily",
                   "fields": [
                     {
                       "name": "daily(created_dt)",
@@ -137,7 +358,8 @@
                   "fieldName": "daily(created_dt)",
                   "scale": {
                     "type": "temporal"
-                  }
+                  },
+                  "displayName": "Date"
                 },
                 "y": {
                   "scale": {
@@ -145,13 +367,21 @@
                   },
                   "fields": [
                     {
-                      "fieldName": "sum(requests)"
+                      "fieldName": "sum(requests)",
+                      "displayName": "Requests"
                     },
                     {
-                      "fieldName": "sum(avg_7d)"
+                      "fieldName": "sum(avg_7d)",
+                      "displayName": "7-day average"
                     }
                   ]
                 }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "How is request volume changing?",
+                "showDescription": true,
+                "description": "Daily requests and the 7-day moving average"
               },
               "data": {
                 "queryName": "main_query"
@@ -160,19 +390,19 @@
           },
           "position": {
             "x": 0,
-            "y": 0,
-            "width": 5,
-            "height": 5
+            "y": 5,
+            "width": 12,
+            "height": 6
           }
         },
         {
           "widget": {
-            "name": "3bfb24a6",
+            "name": "w_groups",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "9a028398",
+                  "datasetName": "groups",
                   "fields": [
                     {
                       "name": "complaint_group",
@@ -188,28 +418,30 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": false,
-                "showDescription": false
-              },
               "version": 3,
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "complaint_group",
-                  "scale": {
-                    "type": "categorical",
-                    "sort": {
-                      "by": "natural-order-reversed"
-                    }
-                  }
-                },
-                "y": {
                   "fieldName": "sum(requests)",
                   "scale": {
                     "type": "quantitative"
                   }
+                },
+                "y": {
+                  "fieldName": "complaint_group",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
                 }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "What are residents complaining about?",
+                "showDescription": true,
+                "description": "Requests by complaint group"
               },
               "data": {
                 "queryName": "main_query"
@@ -217,20 +449,80 @@
             }
           },
           "position": {
-            "x": 5,
-            "y": 0,
-            "width": 5,
-            "height": 5
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 7
           }
         },
         {
           "widget": {
-            "name": "933251af",
+            "name": "w_sla",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "3c147044",
+                  "datasetName": "sla",
+                  "fields": [
+                    {
+                      "name": "agency",
+                      "expression": "`agency`"
+                    },
+                    {
+                      "name": "sum(sla_compliance_pct)",
+                      "expression": "SUM(`sla_compliance_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(sla_compliance_pct)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "agency",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x"
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Which agencies meet their SLA?",
+                "showDescription": true,
+                "description": "% of closed requests resolved by the due date (agencies with 50+ judged requests)"
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "w_resolution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "resolution",
                   "fields": [
                     {
                       "name": "agency",
@@ -251,18 +543,9 @@
             ],
             "spec": {
               "version": 3,
-              "mark": {
-                "layout": "group"
-              },
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "agency",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
                   "scale": {
                     "type": "quantitative"
                   },
@@ -274,64 +557,25 @@
                       "fieldName": "sum(p90_hours)"
                     }
                   ]
-                }
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 5,
-            "y": 5,
-            "width": 5,
-            "height": 5
-          }
-        },
-        {
-          "widget": {
-            "name": "e9fdbf15",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "e98f4b56",
-                  "fields": [
-                    {
-                      "name": "agency",
-                      "expression": "`agency`"
-                    },
-                    {
-                      "name": "sum(sla_compliance_pct)",
-                      "expression": "SUM(`sla_compliance_pct`)"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              }
-            ],
-            "spec": {
-              "version": 3,
-              "widgetType": "line",
-              "encodings": {
-                "x": {
+                },
+                "y": {
                   "fieldName": "agency",
                   "scale": {
                     "type": "categorical",
                     "sort": {
-                      "by": "custom-order",
-                      "orderedValues": [
-                        "DSNY"
-                      ]
+                      "by": "x-reversed"
                     }
                   }
-                },
-                "y": {
-                  "fieldName": "sum(sla_compliance_pct)",
-                  "scale": {
-                    "type": "quantitative"
-                  }
                 }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Which agencies resolve fastest?",
+                "showDescription": true,
+                "description": "Median (P50) and P90 resolution hours (agencies with 50+ closed requests)"
               },
               "data": {
                 "queryName": "main_query"
@@ -340,31 +584,31 @@
           },
           "position": {
             "x": 0,
-            "y": 5,
-            "width": 5,
-            "height": 5
+            "y": 18,
+            "width": 6,
+            "height": 7
           }
         },
         {
           "widget": {
-            "name": "936c9867",
+            "name": "w_backlog",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "4b73de53",
+                  "datasetName": "backlog",
                   "fields": [
                     {
                       "name": "age_bucket",
                       "expression": "`age_bucket`"
                     },
                     {
-                      "name": "sum(open_requests)",
-                      "expression": "SUM(`open_requests`)"
-                    },
-                    {
                       "name": "sum(overdue)",
                       "expression": "SUM(`overdue`)"
+                    },
+                    {
+                      "name": "sum(within_sla)",
+                      "expression": "SUM(`within_sla`)"
                     }
                   ],
                   "disaggregated": false
@@ -373,30 +617,45 @@
             ],
             "spec": {
               "version": 3,
-              "widgetType": "line",
+              "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "age_bucket",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
                   "scale": {
                     "type": "quantitative"
                   },
                   "fields": [
                     {
-                      "fieldName": "sum(open_requests)"
+                      "fieldName": "sum(overdue)"
                     },
                     {
-                      "fieldName": "sum(overdue)"
+                      "fieldName": "sum(within_sla)"
                     }
                   ]
                 },
-                "label": {
-                  "show": false
+                "y": {
+                  "fieldName": "age_bucket",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "0-7 days",
+                        "7-30 days",
+                        "30-90 days",
+                        "90+ days"
+                      ]
+                    }
+                  }
                 }
+              },
+              "mark": {
+                "layout": "stack"
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "How big and old is the backlog?",
+                "showDescription": true,
+                "description": "Open requests by age, split into overdue and within SLA"
               },
               "data": {
                 "queryName": "main_query"
@@ -404,25 +663,21 @@
             }
           },
           "position": {
-            "x": 0,
-            "y": 10,
-            "width": 5,
-            "height": 5
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 7
           }
         },
         {
           "widget": {
-            "name": "5c853ebd",
+            "name": "w_heatmap",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "a9e70b9f",
+                  "datasetName": "heatmap",
                   "fields": [
-                    {
-                      "name": "sum(requests)",
-                      "expression": "SUM(`requests`)"
-                    },
                     {
                       "name": "created_hour",
                       "expression": "`created_hour`"
@@ -430,6 +685,10 @@
                     {
                       "name": "weekday",
                       "expression": "`weekday`"
+                    },
+                    {
+                      "name": "sum(requests)",
+                      "expression": "SUM(`requests`)"
                     }
                   ],
                   "disaggregated": false
@@ -444,20 +703,29 @@
                   "fieldName": "created_hour",
                   "scale": {
                     "type": "quantitative"
-                  }
+                  },
+                  "displayName": "Hour of day"
                 },
                 "y": {
                   "fieldName": "weekday",
                   "scale": {
                     "type": "categorical"
-                  }
+                  },
+                  "displayName": "Weekday"
                 },
                 "color": {
                   "fieldName": "sum(requests)",
                   "scale": {
                     "type": "quantitative"
-                  }
+                  },
+                  "displayName": "Requests"
                 }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "When do complaints happen?",
+                "showDescription": true,
+                "description": "Requests by weekday and hour"
               },
               "data": {
                 "queryName": "main_query"
@@ -465,20 +733,20 @@
             }
           },
           "position": {
-            "x": 5,
-            "y": 10,
-            "width": 5,
-            "height": 5
+            "x": 0,
+            "y": 25,
+            "width": 6,
+            "height": 8
           }
         },
         {
           "widget": {
-            "name": "c7b25fad",
+            "name": "w_map",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "4e335ee7",
+                  "datasetName": "hotspots",
                   "fields": [
                     {
                       "name": "latitude",
@@ -498,10 +766,6 @@
               }
             ],
             "spec": {
-              "frame": {
-                "showTitle": false,
-                "showDescription": false
-              },
               "version": 2,
               "widgetType": "symbol-map",
               "encodings": {
@@ -520,21 +784,25 @@
                   }
                 }
               },
+              "frame": {
+                "showTitle": true,
+                "title": "Where are the hotspots?",
+                "showDescription": true,
+                "description": "Cells of about 100 m with 20+ requests"
+              },
               "data": {
                 "queryName": "main_query"
               }
             }
           },
           "position": {
-            "x": 0,
-            "y": 15,
-            "width": 5,
-            "height": 5
+            "x": 6,
+            "y": 25,
+            "width": 6,
+            "height": 8
           }
         }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS",
-      "layoutVersion": "GRID_V1"
+      ]
     }
   ],
   "uiSettings": {
